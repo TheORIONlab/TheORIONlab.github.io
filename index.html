@@ -107,8 +107,9 @@
             <div class="text-2xl font-bold tracking-widest text-white">
                 ORION<span class="text-spark-blue">.</span>
             </div>
-           <a href="https://github.com/ORIONbySPARK" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold tracking-wide hover:text-white transition-colors duration-300">
-    GITHUB &nearr;
+           <a href="https://github.com/TheORIONlab/TheORIONlab.github.io" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold tracking-wide hover:text-white transition-colors duration-300">GITHUB
+    <img src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/github.svg" alt="" class="inline-block w-5 h-5 mr-2 align-text-bottom invert">
+    <!-- GITHUB &nearr; -->
 </a>
         </div>
     </nav>
@@ -130,13 +131,13 @@
                 ORION is an environment for builders, hackers, and curious minds to experiment, collaborate, and push the boundaries of modern software.
             </p>
             <div class="flex flex-col sm:flex-row gap-6 justify-center">
-                <a href="#projects" class="px-8 py-4 rounded-lg bg-spark-blue text-black font-bold tracking-wide hover:scale-105 transition-all duration-300">
+                <a href="#projects" class="px-8 py-4 rounded-lg bg-white/5 border border-white/10 text-white font-bold tracking-wide hover:bg-white/10 hover:border-spark-blue/50 hover:scale-105 transition-all duration-300">
     Submit Your Project
 </a>
-                <a href="#domains" class="px-8 py-4 rounded-lg bg-white text-black font-bold tracking-wide hover:bg-slate-200 hover:scale-105 transition-all duration-300 shadow-[0_0_20px_rgba(255,255,255,0.1)]">
+                <a href="#domains" class="px-8 py-4 rounded-lg bg-white/5 border border-white/10 text-white font-bold tracking-wide hover:bg-white/10 hover:border-spark-blue/50 hover:scale-105 transition-all duration-300">
                     Explore Our Vision
                 </a>
-                <a href="https://github.com/ORIONbySPARK" class="px-8 py-4 rounded-lg bg-white/5 border border-white/10 text-white font-bold tracking-wide hover:bg-white/10 hover:border-spark-blue/50 hover:scale-105 transition-all duration-300">
+                <a href="https://github.com/TheORIONlab/TheORIONlab.github.io" class="px-8 py-4 rounded-lg bg-white/5 border border-white/10 text-white font-bold tracking-wide hover:bg-white/10 hover:border-spark-blue/50 hover:scale-105 transition-all duration-300">
                     Join the Mission
                 </a>
             </div>
@@ -256,7 +257,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
-    // Paste your two values here. The publishable key is meant to be public.
     const SUPABASE_URL = "https://rzjfpypmkjhyxfwbelxb.supabase.co";
     const SUPABASE_KEY = "sb_publishable_Jpy2qBsUN4MluhSrXoAuow_WuFTAxGm";
 
@@ -265,15 +265,10 @@
     const form = document.getElementById("project-form");
     const formStatus = document.getElementById("form-status");
     const button = form.querySelector("button");
-
-    if (!SUPABASE_URL.startsWith("https://") || !window.supabase) {
-        galleryStatus.textContent = "Project gallery is not connected yet.";
-        button.disabled = true;
-        return;
-    }
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let user = null;
+    let latest = 0;
 
-    // textContent keeps user input from running as HTML
     const el = (tag, className, text) => {
         const node = document.createElement(tag);
         node.className = className;
@@ -281,45 +276,77 @@
         return node;
     };
 
+    const login = el("button", "mb-4 px-6 py-3 rounded-lg bg-white text-black font-bold", "");
+    login.type = "button";
+    form.before(login);
+    login.onclick = async () => {
+        if (user) return db.auth.signOut();
+        await db.auth.signInWithOAuth({
+            provider: "github",
+            options: { redirectTo: location.origin + location.pathname }
+        });
+    };
+
     async function loadProjects() {
+        const run = ++latest;
         const { data, error } = await db.from("projects")
-            .select("title, author, description, url")
+            .select("id, title, author, description, url, approved, user_id")
             .order("created_at", { ascending: false });
+        if (run !== latest) return;
+        gallery.replaceChildren();
         if (error) {
-            galleryStatus.textContent = "Could not load projects.";
+            galleryStatus.textContent = "Could not load projects: " + error.message;
             return;
         }
         galleryStatus.textContent = data.length ? "" : "No projects yet. Be the first!";
         for (const p of data) {
             if (!/^https?:\/\//i.test(p.url)) continue;
-            const link = el("a", "block p-6 rounded-2xl bg-white/5 border border-white/10 hover:border-spark-blue/50 transition-colors break-words", "");
+            const box = el("div", "p-6 rounded-2xl bg-white/5 border border-white/10 break-words", "");
+            const link = el("a", "block text-xl font-bold text-white mb-2 hover:text-spark-blue", p.title);
             link.href = p.url;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
-            link.append(
-                el("h3", "text-xl font-bold text-white mb-2", p.title),
+            box.append(
+                link,
                 el("p", "text-slate-400 mb-4", p.description),
                 el("p", "text-sm text-spark-blue", "by " + p.author)
             );
-            gallery.append(link);
+            if (!p.approved) box.append(el("p", "text-sm text-yellow-400 mt-2", "Waiting for approval"));
+            if (user && user.id === p.user_id) {
+                const del = el("button", "mt-3 text-sm text-red-400 hover:underline", "Delete");
+                del.onclick = async () => {
+                    if (!confirm("Delete this project?")) return;
+                    const res = await db.from("projects").delete().eq("id", p.id).select();
+                    if (res.error || !res.data.length) return alert("Could not delete.");
+                    loadProjects();
+                };
+                box.append(del);
+            }
+            gallery.append(box);
         }
     }
+
+    db.auth.onAuthStateChange((event, session) => {
+        user = session ? session.user : null;
+        login.textContent = user ? "Sign out" : "Sign in with GitHub";
+        button.disabled = !user;
+        formStatus.textContent = user ? "" : "Sign in to submit a project.";
+        setTimeout(loadProjects, 0);
+    });
 
     form.addEventListener("submit", async (e) => {
         e.preventDefault();
         button.disabled = true;
-        formStatus.textContent = "Sending...";
         const { error } = await db.from("projects").insert(Object.fromEntries(new FormData(form)));
         button.disabled = false;
         if (error) {
-            formStatus.textContent = "Could not submit. Check your details and try again.";
+            formStatus.textContent = "Error: " + error.message;
             return;
         }
         form.reset();
         formStatus.textContent = "Thanks! Your project will appear after review.";
+        loadProjects();
     });
-
-    loadProjects();
 })();
 </script>
 </body>
