@@ -37,6 +37,8 @@
         }
 
         .card {
+            --mouse-x: 50%;
+            --mouse-y: 50%;
             background-color: rgba(255, 255, 255, 0.02);
             border-radius: 1rem;
             display: flex;
@@ -46,6 +48,7 @@
 
         .card:hover::before {
             opacity: 1;
+            
         }
 
         /* The glowing border effect */
@@ -60,18 +63,23 @@
             top: 0px;
             transition: opacity 500ms;
             width: 100%;
+            pointer-events: none;
         }
 
         .card::before {
+            pointer-events: none;
             background: radial-gradient(
+                
                 800px circle at var(--mouse-x) var(--mouse-y), 
                 rgba(255, 255, 255, 0.06),
                 transparent 40%
+                
             );
             z-index: 3;
         }
 
         .card::after {  
+            pointer-events: none;
             background: radial-gradient(
                 600px circle at var(--mouse-x) var(--mouse-y), 
                 rgba(88, 166, 255, 0.4),
@@ -99,9 +107,9 @@
             <div class="text-2xl font-bold tracking-widest text-white">
                 ORION<span class="text-spark-blue">.</span>
             </div>
-            <a href="https://github.com/ORIONbySPARK" target="_blank" class="text-sm font-semibold tracking-wide hover:text-white transition-colors duration-300">
-                GITHUB &nearr;
-            </a>
+           <a href="https://github.com/ORIONbySPARK" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold tracking-wide hover:text-white transition-colors duration-300">
+    GITHUB &nearr;
+</a>
         </div>
     </nav>
 
@@ -122,6 +130,9 @@
                 ORION is an environment for builders, hackers, and curious minds to experiment, collaborate, and push the boundaries of modern software.
             </p>
             <div class="flex flex-col sm:flex-row gap-6 justify-center">
+                <a href="#projects" class="px-8 py-4 rounded-lg bg-spark-blue text-black font-bold tracking-wide hover:scale-105 transition-all duration-300">
+    Submit Your Project
+</a>
                 <a href="#domains" class="px-8 py-4 rounded-lg bg-white text-black font-bold tracking-wide hover:bg-slate-200 hover:scale-105 transition-all duration-300 shadow-[0_0_20px_rgba(255,255,255,0.1)]">
                     Explore Our Vision
                 </a>
@@ -190,6 +201,26 @@
             </div>
         </div>
     </section>
+    <!-- Community Projects -->
+<section id="projects" class="py-24 px-6 relative z-10">
+    <div class="max-w-7xl mx-auto">
+        <h2 class="text-3xl md:text-4xl font-bold text-white mb-4 tracking-tight">Community Projects</h2>
+        <p class="text-slate-400 max-w-2xl mb-12">Built something? Share it here. New projects appear after review.</p>
+
+        <p id="gallery-status" class="text-slate-500 mb-6">Loading projects...</p>
+        <div id="gallery" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-16"></div>
+
+        <form id="project-form" class="max-w-2xl grid gap-4 p-8 rounded-2xl bg-white/5 border border-white/10">
+            <h3 class="text-xl font-bold text-white">Submit your project</h3>
+            <input name="title" required maxlength="80" placeholder="Project name" class="px-4 py-3 rounded-lg bg-black border border-white/10 text-white">
+            <input name="author" required maxlength="60" placeholder="Your name" class="px-4 py-3 rounded-lg bg-black border border-white/10 text-white">
+            <textarea name="description" required maxlength="300" rows="3" placeholder="What does it do?" class="px-4 py-3 rounded-lg bg-black border border-white/10 text-white"></textarea>
+            <input name="url" type="url" required maxlength="300" pattern="https?://.+" placeholder="https://link-to-your-project" class="px-4 py-3 rounded-lg bg-black border border-white/10 text-white">
+            <button class="px-8 py-4 rounded-lg bg-white text-black font-bold hover:bg-slate-200 disabled:opacity-50">Submit</button>
+            <p id="form-status" role="status" class="text-sm text-slate-400"></p>
+        </form>
+    </div>
+</section>
 
     <!-- Footer -->
     <footer class="border-t border-white/5 py-12 px-6 mt-12 bg-[#030303]">
@@ -202,16 +233,94 @@
     </footer>
 
     <!-- Script for the Reactive Hover Effect -->
-    <script>
-        document.getElementById("cards").onmousemove = e => {
-            for(const card of document.getElementsByClassName("card")) {
-                const rect = card.getBoundingClientRect(),
-                      x = e.clientX - rect.left,
-                      y = e.clientY - rect.top;
-                card.style.setProperty("--mouse-x", `${x}px`);
-                card.style.setProperty("--mouse-y", `${y}px`);
-            };
+   <script>
+    const cards = document.getElementById("cards");
+    const cardEls = cards.querySelectorAll(".card");
+    let ticking = false;
+
+    cards.addEventListener("mousemove", (e) => {
+        if (ticking) return;
+        ticking = true;
+
+        requestAnimationFrame(() => {
+            for (const card of cardEls) {
+                const rect = card.getBoundingClientRect();
+                card.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
+                card.style.setProperty("--mouse-y", `${e.clientY - rect.top}px`);
+            }
+            ticking = false;
+        });
+    }, { passive: true });
+</script>
+<!-- Project submissions (Supabase) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(() => {
+    // Paste your two values here. The publishable key is meant to be public.
+    const SUPABASE_URL = "https://rzjfpypmkjhyxfwbelxb.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_Jpy2qBsUN4MluhSrXoAuow_WuFTAxGmY";
+
+    const gallery = document.getElementById("gallery");
+    const galleryStatus = document.getElementById("gallery-status");
+    const form = document.getElementById("project-form");
+    const formStatus = document.getElementById("form-status");
+    const button = form.querySelector("button");
+
+    if (!SUPABASE_URL.startsWith("https://") || !window.supabase) {
+        galleryStatus.textContent = "Project gallery is not connected yet.";
+        button.disabled = true;
+        return;
+    }
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    // textContent keeps user input from running as HTML
+    const el = (tag, className, text) => {
+        const node = document.createElement(tag);
+        node.className = className;
+        node.textContent = text;
+        return node;
+    };
+
+    async function loadProjects() {
+        const { data, error } = await db.from("projects")
+            .select("title, author, description, url")
+            .order("created_at", { ascending: false });
+        if (error) {
+            galleryStatus.textContent = "Could not load projects.";
+            return;
         }
-    </script>
+        galleryStatus.textContent = data.length ? "" : "No projects yet. Be the first!";
+        for (const p of data) {
+            if (!/^https?:\/\//i.test(p.url)) continue;
+            const link = el("a", "block p-6 rounded-2xl bg-white/5 border border-white/10 hover:border-spark-blue/50 transition-colors break-words", "");
+            link.href = p.url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.append(
+                el("h3", "text-xl font-bold text-white mb-2", p.title),
+                el("p", "text-slate-400 mb-4", p.description),
+                el("p", "text-sm text-spark-blue", "by " + p.author)
+            );
+            gallery.append(link);
+        }
+    }
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        button.disabled = true;
+        formStatus.textContent = "Sending...";
+        const { error } = await db.from("projects").insert(Object.fromEntries(new FormData(form)));
+        button.disabled = false;
+        if (error) {
+            formStatus.textContent = "Could not submit. Check your details and try again.";
+            return;
+        }
+        form.reset();
+        formStatus.textContent = "Thanks! Your project will appear after review.";
+    });
+
+    loadProjects();
+})();
+</script>
 </body>
 </html>
